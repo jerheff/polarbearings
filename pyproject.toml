@@ -43,55 +43,55 @@ Repository = "https://github.com/jerheff/polarbearings"
 Issues = "https://github.com/jerheff/polarbearings/issues"
 
 [build-system]
-requires = ["uv_build>=0.11.22,<0.13.0"]
+requires = ["uv_build>=0.11.22,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 # Floors kept current so `lowest-direct` gives a modern dev env. numpy/scikit-learn are
 # test-only (the wheel depends on polars alone), so bump them freely like any other tool.
 dev = [
-    "ty>=0.0.74",
-    "ruff>=0.16.4",
-    "pytest>=9.1.1",
+    "ty>=1.0.0",
+    "ruff>=0.17.6",
+    "pytest>=9.2.0",
     "pytest-cov>=7.1",
-    "pytest-benchmark>=5.2.3",
+    "pytest-benchmark>=5.3.1",
     "pytest-timeout>=2.4",
     # Randomizes test order to surface inter-test coupling; reproduce with --randomly-seed=<n>.
-    "pytest-randomly>=4.1",
-    "hypothesis[numpy]>=6.165.10",
+    "pytest-randomly>=5.1.0",
+    "hypothesis[numpy]>=6.170.23",
     # Runs the README's Python blocks as tests (via root conftest), so doc drift fails CI.
-    "sybil>=10.1",
-    "mutmut>=3.7.0",
+    "sybil>=10.2.0",
+    "mutmut>=3.8.1",
     # 2.4.6 is the last numpy supporting Python 3.11; don't bump past it while we support 3.11.
     "numpy>=2.4.6",
     # Python 3.15 needs the first releases shipping cp315 wheels — numpy 2.5.2 and scipy
     # 1.18.1 (scikit-learn's dep) — which also dropped 3.11, so one floor can't span the
     # range; without these, lowest-direct sends 3.15 to a from-source (Fortran) build.
-    "numpy>=2.5.2; python_version >= '3.15'",
+    "numpy>=2.5.5; python_version >= '3.15'",
     "scipy>=1.18.1; python_version >= '3.15'",
     "scikit-learn>=1.9.1",
 ]
 # Docs site toolchain. A dependency-group (not an extra) keeps it out of the wheel metadata;
 # Read the Docs installs it via `uv sync --group docs`.
 docs = [
-    "mkdocs-material>=9.7.7",
+    "mkdocs-material>=9.8.2",
     # Floor at 1.0: an older mkdocstrings breaks against the latest transitive mkdocs-autorefs
     # (AttributeError on link_titles).
-    "mkdocstrings[python]>=1.0.6",
+    "mkdocstrings[python]>=1.0.8",
     # Emits llms.txt / llms-full.txt from the rendered HTML for LLM/agent consumers.
-    "mkdocs-llmstxt>=0.5",
+    "mkdocs-llmstxt>=0.5.1",
 ]
 # Docs/diagnostics notebook tooling; dev-only, never shipped.
 notebooks = [
-    "plotly>=6.9.0",
+    "plotly>=7.2.0",
     "nbformat>=5.11.1",
-    "nbconvert>=7.17.1",
-    "ipykernel>=7.3",
+    "nbconvert>=7.17.2",
+    "ipykernel>=7.4.0",
 ]
 # Per-test memory ceilings for the CI "Memory limits" job. Out of `dev` so the 3.11-3.15
 # matrix skips it (memray is Linux/macOS only).
 memory = [
-    "pytest-memray>=1.10.0",
+    "pytest-memray>=1.11.0",
 ]
 
 [tool.uv]
@@ -115,6 +115,9 @@ polars = false
 polars-runtime-32 = false
 polars-runtime-64 = false
 polars-runtime-compat = false
+# ty 1.0.0 (first stable release out of beta) shipped 2026-12-01; temporary shorter
+# window until 1.0.0 clears the global 7-day cooldown after 2026-12-08.
+ty = "3 days"
 
 # uv's native PEP 517 backend; also ship tests/ in the sdist for downstream packagers.
 [tool.uv.build-backend]
@@ -211,7 +214,7 @@ missing-type-argument = "error"
 # Opt-in for the shipped package only: an `Any` value must not flow into a precisely
 # annotated return/assignment unchecked. Too noisy for tests/benchmarks (Polars getters).
 include = ["src/**"]
-rules = { unsound-return-statement = "error", unsound-assignment = "error" }
+rules = { unsound-return = "error", unsound-assignment = "error" }
 
 [tool.pytest]
 testpaths = ["tests"]
