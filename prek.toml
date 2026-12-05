@@ -4,7 +4,7 @@ cooldown_days = 7
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "aab412d509121cb5f7533134b7e67f9fab59c682"  # frozen: v0.16.4
+rev = "9026c9127e153371d7a78dfcb0c45ae2046a3d10"  # frozen: v0.17.6
 hooks = [
   { id = "ruff-check", args = ["--fix"] },
   # ruff 0.16 formats Python code blocks inside Markdown, but the upstream hook's
@@ -16,14 +16,14 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "1241d80d7f628b8b0c60540b7a8c83b947136a4f"  # frozen: v0.0.74
+rev = "fd00f93b7c358efd655079ccb094c0dc2afef32b"  # frozen: v1.0.0
 hooks = [
   { id = "ty" },
 ]
 
 [[repos]]
 repo = "https://github.com/astral-sh/uv-pre-commit"
-rev = "b84c4a0a90bd58c7d82ae8f0d4d5e77b1ddd3ce6"  # frozen: 0.12.5
+rev = "81f5f4cd875cc74ecfdfae601ae47d3fd200ad8d"  # frozen: 0.13.10
 hooks = [
   # Fail if uv.lock is out of sync with pyproject.toml (we commit the lock).
   { id = "uv-lock" },
@@ -31,7 +31,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/zizmorcore/zizmor-pre-commit"
-rev = "451b56af716f9f0d0c2b816503a3fd0cf8b036fa"  # frozen: v1.29.0
+rev = "c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8"  # frozen: v1.33.1
 hooks = [
   # Static security analysis of the GitHub Actions workflows (the ruff of CI):
   # catches credential persistence, template injection, over-broad permissions.
