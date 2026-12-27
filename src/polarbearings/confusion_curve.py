@@ -310,8 +310,9 @@ def _grid_via_exact(
         .with_columns(pl.col("threshold").set_sorted())
     )
     thr_exprs = [(v if isinstance(v, pl.Expr) else pl.lit(v)).cast(pl.Float64) for _, v in resolved]
-    # ``.first()`` makes this an aggregation: Polars < 1.41 evaluates a literal-only
-    # select once per input chunk, which would repeat the grid for chunked frames.
+    # ``.first()`` makes this an aggregation. Polars can evaluate a literal-only select
+    # once per input chunk, repeating the grid for chunked frames: by default before
+    # 1.41, and still on 2.x in-memory with projection pushdown off. Don't drop it.
     grid = (
         lf.select(pl.concat_list(thr_exprs).first().alias("threshold"))
         .explode("threshold", **EXPLODE_KW)
