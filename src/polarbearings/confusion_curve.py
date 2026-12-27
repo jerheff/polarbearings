@@ -310,8 +310,10 @@ def _grid_via_exact(
         .with_columns(pl.col("threshold").set_sorted())
     )
     thr_exprs = [(v if isinstance(v, pl.Expr) else pl.lit(v)).cast(pl.Float64) for _, v in resolved]
+    # ``.first()`` makes this an aggregation: Polars < 1.41 evaluates a literal-only
+    # select once per input chunk, which would repeat the grid for chunked frames.
     grid = (
-        lf.select(pl.concat_list(thr_exprs).alias("threshold"))
+        lf.select(pl.concat_list(thr_exprs).first().alias("threshold"))
         .explode("threshold", **EXPLODE_KW)
         .sort("threshold")
         .with_columns(pl.col("threshold").set_sorted())

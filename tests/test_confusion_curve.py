@@ -242,6 +242,17 @@ class TestGridFastPath:
                 cm["tn"],
             )
 
+    def test_chunked_input_does_not_repeat_grid(self, df):
+        # Polars < 1.41 evaluates a literal-only select over a filtered frame once per
+        # chunk, which repeated the whole grid for any multi-chunk input.
+        thresholds = [round(t, 4) for t in np.linspace(0.02, 0.98, 40)]
+        assert len(thresholds) >= _GRID_EXACT_CUTOVER
+        chunked = pl.concat([df[:500], df[500:1200], df[1200:]], rechunk=False)
+        assert chunked.n_chunks() == 3
+        got = confusion_curve(chunked, "y", "score", thresholds=thresholds)
+        assert got.height == len(thresholds)
+        assert got.equals(confusion_curve(df.rechunk(), "y", "score", thresholds=thresholds))
+
     def test_fast_and_direct_paths_agree(self, df, monkeypatch):
         import sys
 
