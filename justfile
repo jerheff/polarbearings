@@ -14,9 +14,9 @@ bench_flags := "--benchmark-only --benchmark-warmup=on --benchmark-disable-gc " 
     "--benchmark-columns=median,iqr,ops,rounds --benchmark-sort=name --benchmark-group-by=group"
 
 # The "recent" Polars leg used by test-compat / coverage / memray / bench recipes.
-# Read from the CI `config` job — the single source of truth. The weekly bump-polars.yml
-# workflow bumps it there automatically; `just bump-polars` does the same edit locally.
-polars_recent := `sed -n 's/.*polars-recent=\([0-9.]*\).*/\1/p' .github/workflows/test.yml`
+# .github/polars-recent is the single source of truth (CI's `config` job reads it too).
+# The weekly bump-polars.yml workflow bumps it; `just bump-polars` does the same locally.
+polars_recent := `cat .github/polars-recent`
 
 # List all available commands
 default:
@@ -70,7 +70,7 @@ test-compat:
     just test-polars 1.44.2
     just test-polars {{polars_recent}}
 
-# Bump the CI's recent Polars leg (test.yml `config` job) to the newest stable Polars on
+# Bump the CI's recent Polars leg (.github/polars-recent) to the newest stable Polars on
 # PyPI — the same edit the weekly bump-polars.yml workflow makes. Never downgrades; a no-op
 # when already current. Pass `--dry-run` to only report. Then `just test-compat`.
 bump-polars *args:
