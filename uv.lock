@@ -16,20 +16,6 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
-comfy-kitchen = false
-comfyui-embedded-docs = false
-comfyui-frontend-package = false
-comfyui-workflow-templates = false
-comfyui-workflow-templates-core = false
-comfyui-workflow-templates-json = false
-comfyui-workflow-templates-media-api = false
-comfyui-workflow-templates-media-assets-01 = false
-comfyui-workflow-templates-media-assets-02 = false
-comfyui-workflow-templates-media-assets-03 = false
-comfyui-workflow-templates-media-assets-04 = false
-comfyui-workflow-templates-media-image = false
-comfyui-workflow-templates-media-other = false
-comfyui-workflow-templates-media-video = false
 polars = false
 polars-runtime-32 = false
 polars-runtime-64 = false

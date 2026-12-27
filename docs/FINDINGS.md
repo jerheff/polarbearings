@@ -70,9 +70,10 @@ workloads (many small aggregations over one frame) that is slower. Pass
 - Re-timed 2026-12-27 on a 10-core Apple Silicon Mac (same B and n, `roc_auc`, median of
   3): 2.1.0 **15.3 s** default vs **4.7 s** in-memory; 2.2.0 **11.1 s** vs **3.6 s**. 2.2
   is faster but the gap is still ~3x.
-- Memory: `test_agrees_with_numpy_bayesian_bootstrap` under memray allocates 5.5-6.4 GiB
-  on 2.1.0/2.2.0 with the default engine, straddling the 6 GB per-test ceiling (fails at
-  10 threads), vs 3.6 GiB in-memory.
+- Memory: `test_agrees_with_numpy_bayesian_bootstrap` under memray allocates 5.5-6.9 GiB
+  on 2.1.0/2.2.0 with the default engine, varying run to run and often over the 6 GB
+  per-test ceiling, vs 3.6 GiB in-memory. CI does not show this: its memory job
+  currently runs Polars 1.0.0 (`uv run` re-syncs to the lock after the version pin).
 - 10-metric suite, 2M rows on 2.1: eager `select` 917 ms; `lazy().collect()`
   (streaming default) 1124 ms; `collect(engine="in-memory")` 426 ms. Streaming
   does not deliver the CSE win that lazy gets in-memory.

@@ -254,6 +254,9 @@ autoupdate:
     # the `>=` floors to match — so every floor stays inside the cooldown the re-lock then
     # enforces. uv owns the version policy; the script only does the in-place TOML edit.
     uv run --quiet --frozen --no-sync python scripts/bump_dev_floors.py
+    # Hide the user-level uv.toml: `uv lock` merges its exclude-newer-package entries into
+    # uv.lock, which then fails the lint job (CI has no such config).
+    export XDG_CONFIG_HOME=/nonexistent
     uv lock --quiet --upgrade \
       || { echo "   re-lock FAILED — new floors may not resolve together; revert pyproject.toml"; exit 1; }
     uv sync --quiet
