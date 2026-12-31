@@ -313,6 +313,23 @@ class TestHashSplits:
         with pytest.raises(ValueError, match="non-negative"):
             _ids(10).select(hash_splits(0, "id", [("a", -0.1)]))
 
+    def test_rejects_nan_fraction(self):
+        with pytest.raises(ValueError, match="non-negative"):
+            _ids(10).select(hash_splits(0, "id", [("a", float("nan"))]))
+
+    def test_null_ids_return_null(self):
+        df = pl.DataFrame({"id": [1, 2, None, 4]})
+        out = df.select(
+            hash_splits(0, "id", [("test", 0.2), ("val", 0.2)], remainder="train").alias("s")
+        )["s"].to_list()
+        assert out[2] is None
+        assert all(v is not None for i, v in enumerate(out) if i != 2)
+
+        empty_spec = df.select(hash_splits(0, "id", [], remainder="train").alias("s"))[
+            "s"
+        ].to_list()
+        assert empty_spec == ["train", "train", None, "train"]
+
 
 _PROP = settings(
     deadline=None, database=None, suppress_health_check=[HealthCheck.differing_executors]

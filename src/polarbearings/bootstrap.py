@@ -214,7 +214,17 @@ def bootstrap_weight(
         z = (-2.0 * u1.log()).sqrt() * (_TWO_PI * u2).cos()
         c = 9.0 * freq
         gamma = freq * (1.0 - 1.0 / c + z / c.sqrt()) ** 3
-        return pl.max_horizontal(gamma, pl.lit(0.0))
+        # Preserve null/NaN weights so downstream metrics' missing-value guard fires
+        # (max_horizontal silently turns null — and NaN on Polars 2.x — into 0.0),
+        # and map zero case-counts cleanly to 0.0 (avoiding 0 * inf = NaN from 1/c).
+        clamped = pl.when(gamma > 0.0).then(gamma).otherwise(0.0)
+        return (
+            pl.when(freq.is_null() | freq.is_nan())
+            .then(freq)
+            .when(freq <= 0.0)
+            .then(0.0)
+            .otherwise(clamped)
+        )
 
     u = hash_uniform(seed, idx)
     if kind == "bayesian":
@@ -251,6 +261,28 @@ def _quantile_sorted(sorted_list: pl.Expr, length: pl.Expr, q: float) -> pl.Expr
     frac = pos - lo.cast(pl.Float64)
     hi = pl.min_horizontal(lo + 1, length.cast(pl.Int64) - 1)
     return sorted_list.list.get(lo) * (1.0 - frac) + sorted_list.list.get(hi) * frac
+
+
+def _validate_n_resamples(n_resamples: int, *, min_resamples: int = 1) -> None:
+    """Validate ``n_resamples`` against the minimum required by the caller.
+
+    Raises:
+        ValueError: If ``n_resamples < min_resamples``.
+    """
+    if n_resamples < min_resamples:
+        msg = f"n_resamples must be >= {min_resamples}, got {n_resamples!r}."
+        raise ValueError(msg)
+
+
+def _validate_level(level: float) -> None:
+    """Validate a confidence level strictly inside ``(0, 1)``.
+
+    Raises:
+        ValueError: If ``level`` is not strictly between 0 and 1 (or is NaN).
+    """
+    if not 0.0 < level < 1.0:
+        msg = f"level must be strictly between 0 and 1, got {level!r}."
+        raise ValueError(msg)
 
 
 def bootstrap(
@@ -295,7 +327,8 @@ def bootstrap(
         A Polars expression yielding a ``List[f64]`` of length ``n_resamples``.
 
     Raises:
-        ValueError: If ``metric`` has no ``weight`` parameter (e.g. ``max_error``).
+        ValueError: If ``metric`` has no ``weight`` parameter (e.g. ``max_error``)
+            or ``n_resamples < 1``.
 
     Examples:
         >>> import polars as pl
@@ -306,6 +339,7 @@ def bootstrap(
         >>> dist.to_series().dtype
         List(Float64)
     """
+    _validate_n_resamples(n_resamples)
     name = _metric_name(metric)
     if not _is_weightable(metric):
         msg = (
@@ -490,7 +524,9 @@ def bootstrap_ci(
         on which the metric is undefined gets null estimate/low/high.
 
     Raises:
-        ValueError: If ``method`` is not one of the supported methods.
+        ValueError: If ``method`` is not one of the supported methods, ``level`` is
+            not strictly between 0 and 1, or ``n_resamples`` is too small
+            (``< 2`` for ``method="normal"``, ``< 1`` otherwise).
         NotImplementedError: If ``by`` is given with ``method="bc"``.
 
     Examples:
@@ -503,6 +539,8 @@ def bootstrap_ci(
     if method not in _VALID_METHODS:
         msg = f"method must be one of {_VALID_METHODS}, got {method!r}."
         raise ValueError(msg)
+    _validate_level(level)
+    _validate_n_resamples(n_resamples, min_resamples=2 if method == "normal" else 1)
     if by is not None:
         if method == "bc":
             msg = (
@@ -574,13 +612,14 @@ def ci_from_distribution(
         A Polars expression yielding a struct ``{low, high}``.
 
     Raises:
-        ValueError: If ``method`` is unsupported, or a method needs ``estimate`` and
-            none is given.
+        ValueError: If ``method`` is unsupported, ``level`` is not strictly between
+            0 and 1, or a method needs ``estimate`` and none is given.
         NotImplementedError: If ``method="bc"`` (use :func:`bootstrap_ci`).
     """
     if method not in _VALID_METHODS:
         msg = f"method must be one of {_VALID_METHODS}, got {method!r}."
         raise ValueError(msg)
+    _validate_level(level)
     if method == "bc":
         msg = (
             "method='bc' is not supported per-group; a per-group bias correction "
