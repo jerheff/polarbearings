@@ -130,26 +130,37 @@ def _gini_weighted(
     total_target = target_float.sum()
     total_weight = weight_float.sum()
 
-    def _lorenz_gini(target_sorted: pl.Expr, weight_sorted: pl.Expr) -> pl.Expr:
+    def _lorenz_gini(
+        target_sorted: pl.Expr, weight_sorted: pl.Expr, key_sorted: pl.Expr
+    ) -> pl.Expr:
         cum_weight = weight_sorted.cum_sum() / total_weight
         cum_target = target_sorted.cum_sum() / total_target
 
-        delta_weight = cum_weight - cum_weight.shift(1).fill_null(0)
-        avg_target = (cum_target + cum_target.shift(1).fill_null(0)) / 2
+        # Handle ties: evaluate the Lorenz curve only at the last occurrence of
+        # each unique sort key so tied observations form a single linear segment
+        # (row-order invariant, and matches unweighted average-rank Gini for unit weights).
+        is_boundary = (key_sorted != key_sorted.shift(-1)).fill_null(True)
+        cw_adj = pl.when(is_boundary).then(cum_weight).otherwise(None).backward_fill()
+        ct_adj = pl.when(is_boundary).then(cum_target).otherwise(None).backward_fill()
+
+        delta_weight = cw_adj - cw_adj.shift(1).fill_null(0)
+        avg_target = (ct_adj + ct_adj.shift(1).fill_null(0)) / 2
 
         area = (delta_weight * avg_target).sum()
         return 2 * area - 1
 
     # Model ordering: sort by the provided score descending.
+    sorted_score = score_col.sort(descending=True)
     weight_by_score = weight_float.sort_by(score_col, descending=True)
     target_by_score = target_float.sort_by(score_col, descending=True)
-    raw = _lorenz_gini(target_by_score, weight_by_score)
+    raw = _lorenz_gini(target_by_score, weight_by_score, sorted_score)
 
     # Perfect ordering for weighted data ranks by target per unit weight.
     ratio = pl.when(weight_float == 0).then(float("inf")).otherwise(target_float / weight_float)
+    sorted_ratio = ratio.sort(descending=True)
     weight_by_ratio = weight_float.sort_by(ratio, descending=True)
     target_by_ratio = target_float.sort_by(ratio, descending=True)
-    perfect = _lorenz_gini(target_by_ratio, weight_by_ratio)
+    perfect = _lorenz_gini(target_by_ratio, weight_by_ratio, sorted_ratio)
 
     undefined = (n < 2) | (total_target == 0) | (total_weight == 0) | (perfect == 0)
     return pl.when(undefined).then(None).otherwise(raw / perfect).alias(alias)

@@ -35,7 +35,7 @@ def test_worst_classification():
     deadline=None, database=None, suppress_health_check=[hypothesis.HealthCheck.differing_executors]
 )
 def test_constant_score_property(labels):
-    labels = np.array([0, 1, 0, 1])
+    hypothesis.assume(np.min(labels) != np.max(labels))
     scores = np.full_like(labels, 0.5, dtype=float)
     df = pl.DataFrame({"label": labels.tolist(), "score": scores.tolist()})
     result = df.select(roc_auc("label", "score")).to_series()[0]

@@ -105,7 +105,10 @@ def average_precision(
     cum_tp_adj = pl.when(is_boundary).then(cum_tp).otherwise(None).backward_fill()
     cum_total_adj = pl.when(is_boundary).then(cum_total).otherwise(None).backward_fill()
 
-    prec = cum_tp_adj / cum_total_adj
+    if weight_col is not None:
+        prec = pl.when(cum_total_adj > 0).then(cum_tp_adj / cum_total_adj).otherwise(0.0)
+    else:
+        prec = cum_tp_adj / cum_total_adj
 
     # AP = Σ (precision × delta_recall)
     # delta_recall is nonzero only where target == 1, so the sum naturally
