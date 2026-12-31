@@ -93,12 +93,19 @@ jobs:
           POLARS_VERSION: ${{ matrix.polars-version }}
         run: uv pip install "polars==$POLARS_VERSION"
 
+      - name: Verify pinned Polars version
+        env:
+          POLARS_VERSION: ${{ matrix.polars-version }}
+        run: |
+          uv run --no-sync python -c "import os, polars; got = polars.__version__; want = os.environ['POLARS_VERSION']; print('polars', got); assert got == want, f'expected {want}, got {got}'"
+
       - name: Run tests
         # Property tests run here at the default (fast) Hypothesis budget on every
         # matrix leg. The deep `thorough` profile (max_examples=2500) is expensive
         # and largely Polars-version-independent, so it moved off the PR critical
         # path to the nightly `fuzz.yml` workflow.
-        run: uv run pytest -v --tb=short
+        # `--no-sync`: keep the pinned Polars above instead of reverting to uv.lock.
+        run: uv run --no-sync pytest -v --tb=short
 
   test-highest:
     name: Upper bounds — Py ${{ matrix.python-version }} / latest deps
@@ -127,11 +134,13 @@ jobs:
       - name: Install dependencies (highest)
         run: uv sync --upgrade --resolution highest
 
-      - name: Show resolved Polars
-        run: uv run python -c "import polars; print('polars', polars.__version__)"
+      - name: Verify resolved Polars
+        run: |
+          uv run --no-sync python -c "from pathlib import Path; from packaging.version import Version; import polars; got = polars.__version__; floor = Path('.github/polars-recent').read_text().strip(); print('polars', got); assert Version(got) >= Version(floor), f'expected >= {floor}, got {got}'"
 
       - name: Run tests
-        run: uv run pytest -v --tb=short
+        # `--no-sync`: keep the highest-resolved env above instead of reverting to uv.lock.
+        run: uv run --no-sync pytest -v --tb=short
 
   coverage:
     name: Coverage (100% gate)
@@ -199,11 +208,18 @@ jobs:
           uv sync --group memory
           uv pip install "polars==$POLARS_RECENT"
 
+      - name: Verify pinned Polars version
+        env:
+          POLARS_RECENT: ${{ needs.config.outputs.polars-recent }}
+        run: |
+          uv run --no-sync python -c "import os, polars; got = polars.__version__; want = os.environ['POLARS_RECENT']; print('polars', got); assert got == want, f'expected {want}, got {got}'"
+
       # Enforces tests/conftest.py's default per-test memory ceiling (+ any per-test
       # overrides). A regression that pushes a test over its ceiling fails here
       # loudly instead of silently OOM-killing a matrix runner.
       - name: Enforce per-test memory ceilings
-        run: uv run pytest -m 'not hypothesis' --memray -q
+        # `--no-sync`: keep the pinned Polars above instead of reverting to uv.lock.
+        run: uv run --no-sync pytest -m 'not hypothesis' --memray -q
 
   doctest:
     name: Doctests (src/ + README examples)
