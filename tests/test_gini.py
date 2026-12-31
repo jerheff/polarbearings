@@ -173,6 +173,46 @@ class TestGiniWeighted:
         )
         assert result == pytest.approx(expected, rel=1e-5)
 
+    def test_all_tied_scores_are_zero_and_order_invariant(self):
+        df1 = pl.DataFrame({"y": [100.0, 0.0], "score": [0.5, 0.5], "w": [1.0, 3.0]})
+        df2 = pl.DataFrame({"y": [0.0, 100.0], "score": [0.5, 0.5], "w": [3.0, 1.0]})
+        assert df1.select(gini_coefficient("y", "score", weight="w")).item() == pytest.approx(0.0)
+        assert df2.select(gini_coefficient("y", "score", weight="w")).item() == pytest.approx(0.0)
+
+    def test_partial_ties_match_unweighted_and_are_order_invariant(self):
+        df_a = pl.DataFrame(
+            {
+                "y": [1.0, 3.0, 2.0, 5.0, 0.0, 4.0],
+                "score": [0.9, 0.5, 0.5, 0.5, 0.1, 0.1],
+                "w": [1.0] * 6,
+            }
+        )
+        df_b = df_a.reverse()
+        unw = df_a.select(gini_coefficient("y", "score")).item()
+        got_a = df_a.select(gini_coefficient("y", "score", weight="w")).item()
+        got_b = df_b.select(gini_coefficient("y", "score", weight="w")).item()
+        assert got_a == pytest.approx(unw, rel=1e-12)
+        assert got_b == pytest.approx(unw, rel=1e-12)
+
+    def test_partial_ties_group_by(self):
+        df = pl.DataFrame(
+            {
+                "g": ["A"] * 6 + ["B"] * 6,
+                "y": [1.0, 3.0, 2.0, 5.0, 0.0, 4.0] * 2,
+                "score": [0.9, 0.5, 0.5, 0.5, 0.1, 0.1] + [0.5] * 6,
+                "w": [1.0] * 12,
+            }
+        )
+        out = (
+            df.group_by("g")
+            .agg(
+                gini_coefficient("y", "score", weight="w").alias("gw"),
+                gini_coefficient("y", "score").alias("gu"),
+            )
+            .sort("g")
+        )
+        assert out["gw"].to_numpy() == pytest.approx(out["gu"].to_numpy(), abs=1e-12)
+
 
 class TestGiniEdgeCases:
     def test_empty_dataframe(self):

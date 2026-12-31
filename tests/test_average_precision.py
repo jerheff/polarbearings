@@ -132,6 +132,55 @@ class TestAveragePrecisionWeighted:
         expected = average_precision_score(labels, scores, sample_weight=weights)
         assert result == pytest.approx(expected, rel=1e-4)
 
+    def test_zero_weight_top_row_matches_sklearn(self):
+        labels = [1, 1, 0]
+        scores = [0.9, 0.5, 0.1]
+        weights = [0.0, 1.0, 1.0]
+        df = pl.DataFrame({"label": labels, "score": scores, "w": weights})
+        got = df.select(average_precision("label", "score", weight="w")).item()
+        exp = average_precision_score(labels, scores, sample_weight=weights)
+        assert got == pytest.approx(exp, rel=1e-9)
+
+    def test_zero_weight_tied_top_rows_match_sklearn(self):
+        labels = [1, 0, 1, 0]
+        scores = [0.9, 0.9, 0.5, 0.1]
+        weights = [0.0, 0.0, 2.0, 1.0]
+        df = pl.DataFrame({"label": labels, "score": scores, "w": weights})
+        got = df.select(average_precision("label", "score", weight="w")).item()
+        exp = average_precision_score(labels, scores, sample_weight=weights)
+        assert got == pytest.approx(exp, rel=1e-9)
+
+    def test_poisson_bootstrap_weights_no_nan(self):
+        from polarbearings import bootstrap_weight
+
+        df = pl.DataFrame(
+            {"y": [0, 1, 0, 1, 1, 0], "s": [0.1, 0.9, 0.2, 0.8, 0.6, 0.3]}
+        ).with_row_index("id")
+        # Seed 8 puts zero Poisson weight on the highest-scored row.
+        got = df.select(
+            average_precision("y", "s", weight=bootstrap_weight("id", seed=8, kind="poisson"))
+        ).item()
+        w = df.select(bootstrap_weight("id", seed=8, kind="poisson")).to_series().to_numpy()
+        exp = average_precision_score(df["y"].to_numpy(), df["s"].to_numpy(), sample_weight=w)
+        assert got == pytest.approx(exp, rel=1e-9)
+
+    def test_zero_weight_top_row_group_by(self):
+        df = pl.DataFrame(
+            {
+                "g": ["a", "a", "a", "b", "b", "b"],
+                "y": [1, 1, 0, 0, 1, 1],
+                "s": [0.9, 0.5, 0.1, 0.95, 0.7, 0.2],
+                "w": [0.0, 1.0, 1.0, 0.0, 2.0, 1.0],
+            }
+        )
+        out = df.group_by("g").agg(average_precision("y", "s", weight="w")).sort("g")
+        for row in out.to_dicts():
+            sub = df.filter(pl.col("g") == row["g"])
+            exp = average_precision_score(
+                sub["y"].to_numpy(), sub["s"].to_numpy(), sample_weight=sub["w"].to_numpy()
+            )
+            assert row["average_precision_y_s_w"] == pytest.approx(exp, rel=1e-9)
+
 
 class TestAveragePrecisionHypothesis:
     """Property-based tests using Hypothesis."""

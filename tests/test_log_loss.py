@@ -74,6 +74,34 @@ class TestLogLoss:
             sklearn_log_loss(labels, probs), rel=1e-5
         )
 
+    def test_float32_boundary_probabilities(self):
+        labels = [0, 1, 0, 1]
+        probs = [0.0, 1.0, 1.0, 0.0]
+        weights = [1.0, 2.0, 1.0, 3.0]
+        df32 = pl.DataFrame(
+            {
+                "label": labels,
+                "prob": pl.Series(probs, dtype=pl.Float32),
+                "w": pl.Series(weights, dtype=pl.Float32),
+            }
+        )
+        df64 = pl.DataFrame({"label": labels, "prob": probs, "w": weights})
+        got = df32.select(log_loss("label", "prob")).item()
+        exp = df64.select(log_loss("label", "prob")).item()
+        assert got == pytest.approx(exp, rel=1e-9)
+        got_w = df32.select(log_loss("label", "prob", weight="w")).item()
+        exp_w = df64.select(log_loss("label", "prob", weight="w")).item()
+        assert got_w == pytest.approx(exp_w, rel=1e-9)
+
+    def test_int_probabilities(self):
+        labels = [0, 1, 0, 1]
+        probs = [0, 1, 1, 0]
+        df_int = pl.DataFrame({"label": labels, "prob": probs})
+        df64 = pl.DataFrame({"label": labels, "prob": [float(p) for p in probs]})
+        got = df_int.select(log_loss("label", "prob")).item()
+        exp = df64.select(log_loss("label", "prob")).item()
+        assert got == pytest.approx(exp, rel=1e-9)
+
 
 class TestLogLossHypothesis:
     @given(st.data())

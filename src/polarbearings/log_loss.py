@@ -60,7 +60,7 @@ def log_loss(
     """
     target_float = (col_expr(target) == pos_label).cast(pl.Float64)
 
-    prob_clipped = col_expr(prob).clip(eps, 1 - eps)
+    prob_clipped = col_expr(prob).cast(pl.Float64).clip(eps, 1 - eps)
     log_prob = prob_clipped.log()
     log_1_minus_prob = (1 - prob_clipped).log()
 
