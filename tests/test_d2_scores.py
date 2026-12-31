@@ -41,6 +41,18 @@ class TestD2TweedieScore:
         result = df.select(d2_tweedie_score("y", "pred", power=0.0)).to_series()[0]
         assert result is None
 
+    def test_all_zero_target_fractional_power_is_null(self):
+        df = pl.DataFrame({"y": [0.0, 0.0, 0.0], "pred": [1.0, 2.0, 3.0]})
+        assert df.select(d2_tweedie_score("y", "pred", power=1.5)).item() is None
+
+    def test_negative_power_with_negative_targets_matches_sklearn(self):
+        y = np.array([-2.0, -0.5, 0.5, 1.5, 3.0])
+        pred = np.array([0.5, 1.0, 0.8, 2.0, 2.5])
+        df = pl.DataFrame({"y": y, "pred": pred})
+        for power in (-0.5, -1.0):
+            got = df.select(d2_tweedie_score("y", "pred", power=power)).item()
+            assert got == pytest.approx(sk_d2_tweedie(y, pred, power=power), rel=1e-9)
+
     def test_matches_sklearn(self):
         rng = np.random.default_rng(10)
         y = rng.uniform(0.3, 5.0, size=50)
@@ -185,6 +197,12 @@ class TestD2PinballScore:
         assert rows[0]["d2_pinball_score_a0.3_y_pred"] == pytest.approx(1.0)
         b = sk_d2_pinball(np.array([5.0, 6.0, 7.0, 8.0]), np.array([6.0, 6.0, 6.0, 6.0]), alpha=0.3)
         assert rows[1]["d2_pinball_score_a0.3_y_pred"] == pytest.approx(b, rel=1e-9)
+
+    def test_empty_dataframe_is_null(self):
+        df = pl.DataFrame(
+            {"y": pl.Series([], dtype=pl.Float64), "pred": pl.Series([], dtype=pl.Float64)}
+        )
+        assert df.select(d2_pinball_score("y", "pred")).item() is None
 
 
 @given(

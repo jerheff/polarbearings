@@ -487,10 +487,16 @@ def _tweedie_unit_deviance(y: pl.Expr, p: pl.Expr, power: float) -> pl.Expr:
     if power == 2:
         # Gamma.
         return 2.0 * ((p / y).log() + y / p - 1.0)
-    # General power (p < 0, 1 < power < 2, or power > 2).
+    # General power (power < 0, 1 < power < 2, or power > 2).
+    # For power < 0 (extreme stable), y may be negative and the first term uses
+    # max(y, 0)^(2 - p) (matching sklearn). Guarding y == 0 in the cross term
+    # avoids 0 * 0^(negative) = 0 * inf = NaN when 1 < power < 2 and p == 0
+    # (e.g. d2_tweedie_score's baseline mean on an all-zero target).
+    y_term = y.clip(lower_bound=0.0) if power < 0 else y
+    cross = pl.when(y == 0).then(0.0).otherwise(y * p ** (1.0 - power))
     return 2.0 * (
-        y ** (2.0 - power) / ((1.0 - power) * (2.0 - power))
-        - y * p ** (1.0 - power) / (1.0 - power)
+        y_term ** (2.0 - power) / ((1.0 - power) * (2.0 - power))
+        - cross / (1.0 - power)
         + p ** (2.0 - power) / (2.0 - power)
     )
 
@@ -511,6 +517,7 @@ def mean_tweedie_deviance(
       + pred^(2-p)/(2-p) )``.
 
     Domain requirements (mirroring scikit-learn's documentation):
+    ``power < 0`` accepts any real ``y`` and ``pred > 0``;
     ``power == 0`` accepts any real ``y`` and ``pred``; ``0 < power < 1`` is not
     defined; ``power == 1`` requires ``y >= 0`` and ``pred > 0``;
     ``1 < power < 2`` requires ``y >= 0`` and ``pred > 0``; ``power >= 2``
@@ -745,7 +752,7 @@ def d2_pinball_score(target: IntoExpr, pred: IntoExpr, *, alpha: float = 0.5) ->
     # scalar against the column inside ``group_by().agg()`` in a way that panics on
     # Polars 1.24.0 ("expected List, got f64"). Imploding to an explicit list keeps
     # the indexed read unambiguously a list op — robust on every supported version.
-    baseline = y.sort().implode().list.get(idx)
+    baseline = y.sort().implode().list.get(idx, null_on_oob=True)
 
     num = _pinball(y - p).sum()
     den = _pinball(y - baseline).sum()
