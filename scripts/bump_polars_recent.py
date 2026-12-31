@@ -1,9 +1,9 @@
 """Bump the CI's "recent" Polars leg to the newest stable Polars release on PyPI.
 
-The recent leg is single-sourced in ``.github/workflows/test.yml``'s ``config`` job
-(``polars-recent=X.Y.Z``); the justfile reads it from there too, so this rewrites that one
-line and nothing else. Run by the scheduled ``bump-polars.yml`` workflow, or locally via
-``just bump-polars``. Usage::
+The recent leg is single-sourced in ``.github/polars-recent`` (a bare ``X.Y.Z``), read by
+``test.yml``'s ``config`` job and the justfile, so this rewrites that file and nothing else.
+It lives outside ``.github/workflows/`` because GITHUB_TOKEN may not push there. Run by the
+scheduled ``bump-polars.yml`` workflow, or locally via ``just bump-polars``. Usage::
 
     python scripts/bump_polars_recent.py [--dry-run]
 
@@ -18,14 +18,12 @@ Prints ``old -> new`` (or ``up to date``) and, when ``$GITHUB_OUTPUT`` is set, w
 
 import json
 import os
-import re
 import sys
 import urllib.request
 from pathlib import Path
 
 _PYPI = "https://pypi.org/pypi/polars/json"
-_WORKFLOW = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "test.yml"
-_PIN = re.compile(r"(polars-recent=)(\d+\.\d+\.\d+)")
+_PIN = Path(__file__).resolve().parent.parent / ".github" / "polars-recent"
 
 Version = tuple[int, int, int]
 
@@ -67,15 +65,13 @@ def main() -> None:
     """Resolve the newest Polars release and rewrite the pin if it is newer.
 
     Raises:
-        SystemExit: If the workflow does not contain exactly one ``polars-recent`` pin.
+        SystemExit: If the pin file does not hold a plain ``X.Y.Z`` version.
     """
     dry_run = "--dry-run" in sys.argv[1:]
-    text = _WORKFLOW.read_text(encoding="utf-8")
-    pins = _PIN.findall(text)
-    if len(pins) != 1:
-        msg = f"expected exactly one polars-recent=X.Y.Z in {_WORKFLOW}, found {len(pins)}"
+    old = _PIN.read_text(encoding="utf-8").strip()
+    if _parse(old) is None:
+        msg = f"expected a plain X.Y.Z version in {_PIN}, found {old!r}"
         raise SystemExit(msg)
-    old = pins[0][1]
 
     with urllib.request.urlopen(_PYPI, timeout=60) as fh:
         new = latest_stable(json.load(fh)["releases"])
@@ -88,7 +84,7 @@ def main() -> None:
 
     print(f"polars-recent {old} -> {new}")
     if not dry_run:
-        _WORKFLOW.write_text(_PIN.sub(rf"\g<1>{new}", text), encoding="utf-8")
+        _PIN.write_text(f"{new}\n", encoding="utf-8")
     _emit(old=old, new=new, changed="true")
 
 

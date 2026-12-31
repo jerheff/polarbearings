@@ -56,7 +56,7 @@ This is not the feature backlog; new metrics and utilities live in
 
 | Status | Date | Polars tested | Revisit when |
 |---|---|---|---|
-| pending | 2026-11-15 | 1.0.0, 1.24.0, 1.44.2, 2.1.0 | The streaming engine closes the gap (re-time `bootstrap_ci` on each 2.x minor) |
+| pending | 2026-12-27 | 1.0.0, 1.24.0, 1.44.2, 2.1.0, 2.2.0 | The streaming engine closes the gap (re-time `bootstrap_ci` on each 2.x minor) |
 
 **Idea.** Polars 2.x makes `collect()` default to the streaming engine. For our
 workloads (many small aggregations over one frame) that is slower. Pass
@@ -67,6 +67,13 @@ workloads (many small aggregations over one frame) that is slower. Pass
 - `bootstrap_ci`, whole frame, B=200, n=100k: **14.5 s** with the 2.1 default vs
   **3.6 s** with `engine="in-memory"` (~4x). Linear in B either way. The `by=` path
   showed no difference.
+- Re-timed 2026-12-27 on a 10-core Apple Silicon Mac (same B and n, `roc_auc`, median of
+  3): 2.1.0 **15.3 s** default vs **4.7 s** in-memory; 2.2.0 **11.1 s** vs **3.6 s**. 2.2
+  is faster but the gap is still ~3x.
+- Memory: `test_agrees_with_numpy_bayesian_bootstrap` under memray allocates 5.5-6.9 GiB
+  on 2.1.0/2.2.0 with the default engine, varying run to run and often over the 6 GB
+  per-test ceiling, vs 3.6 GiB in-memory. CI does not show this: its memory job
+  currently runs Polars 1.0.0 (`uv run` re-syncs to the lock after the version pin).
 - 10-metric suite, 2M rows on 2.1: eager `select` 917 ms; `lazy().collect()`
   (streaming default) 1124 ms; `collect(engine="in-memory")` 426 ms. Streaming
   does not deliver the CSE win that lazy gets in-memory.

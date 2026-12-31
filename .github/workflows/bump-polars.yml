@@ -1,7 +1,7 @@
 name: Bump recent Polars
 
-# Keeps the CI's "recent" Polars leg (test.yml's `config` job, `polars-recent=X.Y.Z`)
-# on the newest stable Polars release, replacing the hand-made "ci: bump recent Polars
+# Keeps the CI's "recent" Polars leg (.github/polars-recent, read by test.yml's `config`
+# job) on the newest stable Polars release, replacing the hand-made "ci: bump recent Polars
 # leg" PRs. Weekly, it asks PyPI for the newest stable polars (scripts/bump_polars_recent.py);
 # if that is newer than the pin, it force-pushes a one-line commit to a rolling branch and
 # opens (or retitles) a single PR. A newer release while that PR is still open just moves
@@ -12,6 +12,9 @@ name: Bump recent Polars
 # GITHUB_TOKEN do not trigger `push`/`pull_request` workflows, but `workflow_dispatch` is
 # the documented exception. Dispatching Tests/Lint/Build on the bump branch attaches their
 # check runs to the PR's head commit, so the required checks report without a PAT or App.
+#
+# Why the pin is its own file and not a line in test.yml: GITHUB_TOKEN can never push a
+# change under .github/workflows/ (there is no `workflows` permission to grant it).
 #
 # One-time repo setting: Settings → Actions → General → "Allow GitHub Actions to create
 # and approve pull requests" must be on, or `gh pr create` is refused.
@@ -63,7 +66,7 @@ jobs:
           # Idempotent: if the open bump branch already pins $NEW, there is nothing to do
           # (no re-push, no duplicate CI run every week while the PR waits for review).
           if git fetch --quiet origin "$BRANCH" 2>/dev/null \
-             && git show "origin/$BRANCH:.github/workflows/test.yml" | grep -q "polars-recent=$NEW\b"; then
+             && [ "$(git show "origin/$BRANCH:.github/polars-recent")" = "$NEW" ]; then
             echo "$BRANCH already pins $NEW; nothing to do."
             exit 0
           fi
@@ -76,7 +79,7 @@ jobs:
           git push --force origin "$BRANCH"
 
           body=$(cat <<EOF
-          Automated bump of the CI's recent Polars leg (\`test.yml\` → \`config\` job) from
+          Automated bump of the CI's recent Polars leg (\`.github/polars-recent\`) from
           \`$OLD\` to \`$NEW\`, the newest stable release on PyPI.
 
           - Release notes: https://github.com/pola-rs/polars/releases/tag/py-$NEW

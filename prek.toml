@@ -4,7 +4,7 @@ cooldown_days = 7
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "9026c9127e153371d7a78dfcb0c45ae2046a3d10"  # frozen: v0.17.6
+rev = "580f4ecf88124e8226fb96231fe92f115d14b339"  # frozen: v0.17.8
 hooks = [
   { id = "ruff-check", args = ["--fix"] },
   # ruff 0.16 formats Python code blocks inside Markdown, but the upstream hook's
@@ -16,14 +16,14 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/astral-sh/ty-pre-commit"
-rev = "fd00f93b7c358efd655079ccb094c0dc2afef32b"  # frozen: v1.0.0
+rev = "f9a43c7988c5e69c3889462b567eafc3524a8f23"  # frozen: v1.5.0
 hooks = [
   { id = "ty" },
 ]
 
 [[repos]]
 repo = "https://github.com/astral-sh/uv-pre-commit"
-rev = "81f5f4cd875cc74ecfdfae601ae47d3fd200ad8d"  # frozen: 0.13.10
+rev = "9c045ec19dc98040ec6b39dc18b1939e9640187a"  # frozen: 0.14.0
 hooks = [
   # Fail if uv.lock is out of sync with pyproject.toml (we commit the lock).
   { id = "uv-lock" },
