@@ -37,8 +37,9 @@ def _reference_tweedie(
     elif power == 2:
         dev = 2.0 * (np.log(pred / y) + y / pred - 1.0)
     else:
+        y_term = np.maximum(y, 0.0) if power < 0 else y
         dev = 2.0 * (
-            y ** (2.0 - power) / ((1.0 - power) * (2.0 - power))
+            y_term ** (2.0 - power) / ((1.0 - power) * (2.0 - power))
             - y * pred ** (1.0 - power) / (1.0 - power)
             + pred ** (2.0 - power) / (2.0 - power)
         )
@@ -77,6 +78,19 @@ class TestMeanTweedieDeviance:
         for power in (1.5, 3.0, -0.5):
             result = df.select(mean_tweedie_deviance("y", "pred", power=power)).to_series()[0]
             assert result == pytest.approx(_reference_tweedie(y, pred, power))
+
+    def test_negative_power_allows_negative_targets_matching_sklearn(self):
+        y = np.array([-2.0, -0.5, 0.0, 1.5, 3.0])
+        pred = np.array([0.5, 1.0, 0.8, 2.0, 2.5])
+        w = np.array([1.0, 2.0, 0.5, 1.5, 3.0])
+        df = pl.DataFrame({"y": y, "pred": pred, "w": w})
+        for power in (-2.0, -1.0, -0.5):
+            got = df.select(mean_tweedie_deviance("y", "pred", power=power)).item()
+            assert got == pytest.approx(sk_tweedie(y, pred, power=power), rel=1e-9)
+            got_w = df.select(mean_tweedie_deviance("y", "pred", power=power, weight="w")).item()
+            assert got_w == pytest.approx(
+                sk_tweedie(y, pred, power=power, sample_weight=w), rel=1e-9
+            )
 
     def test_poisson_zero_target(self):
         # y == 0 must contribute 2*pred (the y*log term -> 0).
