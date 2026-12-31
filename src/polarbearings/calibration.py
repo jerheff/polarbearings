@@ -195,30 +195,35 @@ def calibration_curve(
     w = resolve_weight(weight)
     if w is None:
         agg = (
-            lf.select(*by_proj, binid.alias("bin"), prob_f.alias("p"), is_pos.alias("t"))
+            lf.select(*by_proj, binid.alias("bin"), prob_f.alias("_pb_p"), is_pos.alias("_pb_t"))
             .group_by([*by_names, "bin"])
             .agg(
                 pl.len().alias("count"),
-                pl.col("p").mean().alias("prob_pred"),
-                pl.col("t").mean().alias("prob_true"),
+                pl.col("_pb_p").mean().alias("prob_pred"),
+                pl.col("_pb_t").mean().alias("prob_true"),
             )
         )
     else:
         agg = (
             lf.select(
-                *by_proj, binid.alias("bin"), prob_f.alias("p"), is_pos.alias("t"), w.alias("w")
+                *by_proj,
+                binid.alias("bin"),
+                prob_f.alias("_pb_p"),
+                is_pos.alias("_pb_t"),
+                w.alias("_pb_w"),
             )
             .group_by([*by_names, "bin"])
             .agg(
-                pl.col("w").sum().alias("count"),
-                (pl.col("p") * pl.col("w")).sum().alias("ps"),
-                (pl.col("t") * pl.col("w")).sum().alias("ts"),
+                pl.col("_pb_w").sum().alias("count"),
+                (pl.col("_pb_p") * pl.col("_pb_w")).sum().alias("_pb_ps"),
+                (pl.col("_pb_t") * pl.col("_pb_w")).sum().alias("_pb_ts"),
             )
+            .filter(pl.col("count") > 0)
             .with_columns(
-                (pl.col("ps") / pl.col("count")).alias("prob_pred"),
-                (pl.col("ts") / pl.col("count")).alias("prob_true"),
+                (pl.col("_pb_ps") / pl.col("count")).alias("prob_pred"),
+                (pl.col("_pb_ts") / pl.col("count")).alias("prob_true"),
             )
-            .drop("ps", "ts")
+            .drop("_pb_ps", "_pb_ts")
         )
 
     edge_df = pl.LazyFrame(

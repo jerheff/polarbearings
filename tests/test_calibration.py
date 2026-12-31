@@ -83,6 +83,21 @@ class TestWeighted:
         assert out["prob_true"][0] == pytest.approx(0.75)
         assert out["count"][0] == pytest.approx(4.0)
 
+    def test_zero_weight_bin_omitted(self):
+        df = pl.DataFrame(
+            {
+                "y": [0, 1, 1, 0],
+                "p": [0.1, 0.2, 0.8, 0.9],
+                "w": [0.0, 0.0, 1.0, 1.0],
+            }
+        )
+        out = calibration_curve(df, "y", "p", n_bins=2, weight="w")
+        assert out.height == 1
+        assert out["bin"].to_list() == [1]
+        assert out["count"].to_list() == pytest.approx([2.0])
+        assert out["prob_pred"].to_list() == pytest.approx([0.85])
+        assert out["prob_true"].to_list() == pytest.approx([0.5])
+
 
 class TestPosLabel:
     def test_pos_label(self):
@@ -193,6 +208,23 @@ class TestByGroup:
         df = self._grouped()
         out = calibration_curve(df, "y", "p", n_bins=6, strategy="quantile", by="g")
         assert out["count"].sum() == df.height
+
+    @pytest.mark.parametrize("col", ["t", "p", "w"])
+    def test_by_reserved_internal_names_no_collision(self, col):
+        df = pl.DataFrame(
+            {
+                col: ["A", "A", "B", "B"],
+                "y": [0, 1, 0, 1],
+                "prob": [0.2, 0.8, 0.3, 0.7],
+                "wt": [1.0] * 4,
+            }
+        )
+        out_unw = calibration_curve(df, "y", "prob", n_bins=2, by=col)
+        assert out_unw.columns[0] == col
+        assert set(out_unw[col].unique()) == {"A", "B"}
+        out_w = calibration_curve(df, "y", "prob", n_bins=2, weight="wt", by=col)
+        assert out_w.columns[0] == col
+        assert set(out_w[col].unique()) == {"A", "B"}
 
 
 @given(

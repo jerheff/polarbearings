@@ -230,13 +230,26 @@ def _grid_curve(
     reductions under ``group_by``. Parallel primitive lists avoid both.
     """
     resolved = resolve_thresholds(thresholds, score)
+    w = resolve_weight(weight)
+    cell_dtype = pl.Float64 if w is not None else pl.Int64
+    if not resolved:
+        by_proj = [col_expr(b).alias(name) for b, name in zip(by_list, by_names, strict=True)]
+        return (
+            lf.head(0)
+            .select(
+                *by_proj,
+                pl.lit(0.0, dtype=pl.Float64).alias("threshold"),
+                pl.lit(0, dtype=cell_dtype).alias("tp"),
+                pl.lit(0, dtype=cell_dtype).alias("fp"),
+                pl.lit(0, dtype=cell_dtype).alias("fn"),
+                pl.lit(0, dtype=cell_dtype).alias("tn"),
+            )
+            .head(0)
+        )
     # Large whole-frame grids are cheaper computed off the exact curve (see
     # _GRID_EXACT_CUTOVER); small grids and any grouped grid stay on the direct form.
     if not by_names and len(resolved) >= _GRID_EXACT_CUTOVER:
         return _grid_via_exact(lf, target, score, resolved, weight, pos_label)
-
-    w = resolve_weight(weight)
-    cell_dtype = pl.Float64 if w is not None else pl.Int64
 
     thr, tp_l, fp_l, fn_l, tn_l = [], [], [], [], []
     for _label, value in resolved:
@@ -288,13 +301,15 @@ def _grid_via_exact(
 ) -> pl.LazyFrame:
     """Whole-frame grid cells, sampled off the exact curve (the large-N fast path).
 
-    Builds the exact step function once — with the ``+inf`` endpoint as the
-    predict-nothing sentinel — then reads the cells at each grid threshold with a
-    single forward ``join_asof``. For a threshold ``t``, the forward asof matches the
-    smallest distinct score ``>= t``, whose cumulative cells are exactly the
-    confusion matrix at ``t`` (predict positive when ``score >= t``); a ``t`` above
-    every score matches the ``+inf`` row (predict nothing). Identical results to the
-    direct per-threshold form; selected past :data:`_GRID_EXACT_CUTOVER`.
+    Builds the exact step function once (without the ``+inf`` sentinel row, which
+    would duplicate a genuine ``+inf`` score) then reads the cells at each grid
+    threshold with a single forward ``join_asof``. For a threshold ``t``, the
+    forward asof matches the smallest distinct score ``>= t``, whose cumulative
+    cells are exactly the confusion matrix at ``t`` (predict positive when
+    ``score >= t``); unmatched rows (``t`` above every score, or null thresholds
+    on an empty frame) are filled with the predict-nothing totals ``(0, 0, P, N)``.
+    Identical results to the direct per-threshold form; selected past
+    :data:`_GRID_EXACT_CUTOVER`.
 
     Whole-frame only: see :data:`_GRID_EXACT_CUTOVER` for why the grouped path is
     excluded. Both operands are sorted by ``threshold`` and explicitly flagged sorted
@@ -304,10 +319,17 @@ def _grid_via_exact(
     cell_dtype = pl.Float64 if w is not None else pl.Int64
 
     exact = (
-        _exact_curve(lf, target, score, weight, pos_label, [], [], endpoints=True)
+        _exact_curve(lf, target, score, weight, pos_label, [], [], endpoints=False)
         .select("threshold", "tp", "fp", "fn", "tn")
         .sort("threshold")
         .with_columns(pl.col("threshold").set_sorted())
+    )
+    is_pos = col_expr(target) == pos_label
+    pos_expr = w.filter(is_pos).sum() if w is not None else is_pos.sum()
+    tot_expr = w.sum() if w is not None else pl.len()
+    totals = lf.select(
+        pos_expr.cast(cell_dtype).alias("_P"),
+        (tot_expr - pos_expr).cast(cell_dtype).alias("_N"),
     )
     thr_exprs = [(v if isinstance(v, pl.Expr) else pl.lit(v)).cast(pl.Float64) for _, v in resolved]
     # ``.first()`` makes this an aggregation. Polars can evaluate a literal-only select
@@ -319,11 +341,11 @@ def _grid_via_exact(
         .sort("threshold")
         .with_columns(pl.col("threshold").set_sorted())
     )
-    sampled = grid.join_asof(exact, on="threshold", strategy="forward")
+    sampled = grid.join_asof(exact, on="threshold", strategy="forward").join(totals, how="cross")
     return sampled.select(
         "threshold",
-        pl.col("tp").cast(cell_dtype),
-        pl.col("fp").cast(cell_dtype),
-        pl.col("fn").cast(cell_dtype),
-        pl.col("tn").cast(cell_dtype),
+        pl.col("tp").fill_null(0).cast(cell_dtype),
+        pl.col("fp").fill_null(0).cast(cell_dtype),
+        pl.col("fn").fill_null(pl.col("_P")).cast(cell_dtype),
+        pl.col("tn").fill_null(pl.col("_N")).cast(cell_dtype),
     ).sort("threshold", descending=True)

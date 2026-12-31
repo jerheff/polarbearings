@@ -292,6 +292,48 @@ class TestGridFastPath:
         assert set(out["seg"].unique()) == set(df["seg"].unique())
         assert out.height == len(thresholds) * df["seg"].n_unique()
 
+    def test_inf_score_matches_small_grid(self):
+        df_inf = pl.DataFrame({"y": [0, 1, 1], "score": [0.2, 0.8, float("inf")]})
+        small = confusion_curve(df_inf, "y", "score", thresholds=[0.5, float("inf")])
+        large = confusion_curve(df_inf, "y", "score", thresholds=[0.5] * 29 + [float("inf")])
+        small_row = small.filter(pl.col("threshold") == float("inf")).row(0, named=True)
+        large_row = large.filter(pl.col("threshold") == float("inf")).row(0, named=True)
+        assert large_row == small_row
+        assert (large_row["tp"], large_row["fp"], large_row["fn"], large_row["tn"]) == (1, 0, 1, 1)
+
+    def test_empty_frame_large_grid_matches_small_grid(self):
+        from polarbearings import linspace, quantiles
+
+        df_empty = pl.DataFrame(
+            {"y": pl.Series([], dtype=pl.Int64), "score": pl.Series([], dtype=pl.Float64)}
+        )
+        small = confusion_curve(df_empty, "y", "score", thresholds=quantiles(5))
+        large = confusion_curve(df_empty, "y", "score", thresholds=quantiles(30))
+        assert large.height == 30
+        for col in ("tp", "fp", "fn", "tn"):
+            assert (small[col] == 0).all()
+            assert (large[col] == 0).all()
+            assert large[col].null_count() == 0
+        df_empty_w = df_empty.with_columns(pl.Series("w", [], dtype=pl.Float64))
+        for weight in (None, "w"):
+            out = confusion_curve(df_empty_w, "y", "score", thresholds=linspace(30), weight=weight)
+            assert out.height == 30
+            expected_dt = pl.Float64 if weight is not None else pl.Int64
+            for col in ("tp", "fp", "fn", "tn"):
+                assert out.schema[col] == expected_dt
+                assert (out[col] == 0).all()
+
+    def test_empty_thresholds_returns_typed_empty_frame(self, df):
+        for by in (None, "seg"):
+            for weight in (None, "w"):
+                out = confusion_curve(df, "y", "score", thresholds=[], weight=weight, by=by)
+                expected_cols = (["seg"] if by else []) + ["threshold", "tp", "fp", "fn", "tn"]
+                assert out.columns == expected_cols
+                assert out.height == 0
+                expected_dt = pl.Float64 if weight is not None else pl.Int64
+                assert out.schema["threshold"] == pl.Float64
+                assert all(out.schema[c] == expected_dt for c in ("tp", "fp", "fn", "tn"))
+
 
 @given(
     n=st.integers(min_value=5, max_value=300),

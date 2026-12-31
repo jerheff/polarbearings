@@ -159,6 +159,19 @@ class TestExpectedCost:
         with pytest.raises(ValueError, match="Unknown cost cell"):
             pb_expected_cost(df, "y", "score", {"oops": 1.0})
 
+    def test_normalize_empty_and_zero_weight_are_null(self):
+        df_empty = pl.DataFrame(
+            {"y": pl.Series([], dtype=pl.Int64), "score": pl.Series([], dtype=pl.Float64)}
+        )
+        out_empty = pb_expected_cost(df_empty, "y", "score", {"fp": 1.0}, normalize=True).collect()
+        assert out_empty["cost"].null_count() == out_empty.height
+
+        df_zw = pl.DataFrame({"y": [0, 1], "score": [0.2, 0.8], "w": [0.0, 0.0]})
+        out_zw = pb_expected_cost(
+            df_zw, "y", "score", {"fp": 1.0}, normalize=True, weight="w"
+        ).collect()
+        assert out_zw["cost"].null_count() == out_zw.height
+
 
 class TestGridPath:
     def test_confusion_curve_grid_matches_confusion_matrix(self, df):

@@ -298,5 +298,5 @@ def expected_cost(
         if c:
             total = total + c * pl.col(cell)
     if normalize:
-        total = total / (_TP + _FP + _FN + _TN)
+        total = _rate(total, _TP + _FP + _FN + _TN)
     return cells.select(*by_names, "threshold", total.alias("cost"))
