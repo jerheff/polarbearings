@@ -125,6 +125,10 @@ class TestDistribution:
         with pytest.raises(ValueError, match="weightable"):
             df.select(bootstrap(metric, "y", "p"))
 
+    def test_invalid_n_resamples_raises(self):
+        with pytest.raises(ValueError, match="n_resamples must be >= 1"):
+            bootstrap(roc_auc, "y", "p", n_resamples=0)
+
 
 class TestReductionMath:
     """The Python reduction must match numpy/scipy for every method."""
@@ -188,6 +192,12 @@ class TestCiFromDistributionExpr:
             # cast: deliberately invalid value to exercise the runtime guard
             df.select(ci_from_distribution("d", method=cast("Any", "bogus")))
 
+    @pytest.mark.parametrize("level", [0.0, 1.0, 1.5, float("nan")])
+    def test_invalid_level_raises(self, level):
+        df = pl.DataFrame({"d": [[1.0, 2.0, 3.0]]})
+        with pytest.raises(ValueError, match="level must be strictly between 0 and 1"):
+            df.select(ci_from_distribution("d", level=level))
+
 
 class TestBootstrapCi:
     def test_returns_dict_with_three_keys(self):
@@ -240,6 +250,19 @@ class TestBootstrapCi:
         with pytest.raises(ValueError, match="method must be one of"):
             # cast: deliberately invalid value to exercise the runtime guard
             bootstrap_ci(df, roc_auc, "y", "p", method=cast("Any", "nope"))
+
+    def test_invalid_n_resamples_raises(self):
+        df, *_ = _binary_df()
+        with pytest.raises(ValueError, match="n_resamples must be >= 1"):
+            bootstrap_ci(df, roc_auc, "y", "p", n_resamples=0)
+        with pytest.raises(ValueError, match="n_resamples must be >= 2"):
+            bootstrap_ci(df, roc_auc, "y", "p", n_resamples=1, method="normal")
+
+    @pytest.mark.parametrize("level", [0.0, 1.0, 1.5, float("nan")])
+    def test_invalid_level_raises(self, level):
+        df, *_ = _binary_df()
+        with pytest.raises(ValueError, match="level must be strictly between 0 and 1"):
+            bootstrap_ci(df, roc_auc, "y", "p", level=level)
 
     def test_agrees_with_numpy_bayesian_bootstrap(self):
         df, labels, scores = _binary_df(n=4000, seed=0)
@@ -504,6 +527,39 @@ class TestBootstrapWeight:
             bootstrap_weight("id", seed=2, weight="w", weight_kind="frequency").alias("g")
         )["g"].to_numpy()
         assert (g >= 0).all()
+
+    def test_frequency_preserves_missing_and_zero_weights(self):
+        import math
+
+        df = pl.DataFrame({"id": [0, 1, 2, 3], "w": [5.0, 0.0, None, float("nan")]})
+        out = df.select(
+            bootstrap_weight("id", seed=0, weight="w", weight_kind="frequency").alias("bw")
+        )["bw"].to_list()
+        assert out[0] > 0.0
+        assert out[1] == 0.0
+        assert out[2] is None
+        assert math.isnan(out[3])
+
+        # Downstream metric missing-value guard must fire for both null and NaN weights.
+        for bad in (None, float("nan")):
+            df_m = pl.DataFrame(
+                {
+                    "id": [0, 1, 2, 3],
+                    "y": [0.0, 1.0, 0.0, 1.0],
+                    "p": [0.1, 0.9, 0.2, 0.8],
+                    "w": [5.0, 5.0, bad, 5.0],
+                }
+            )
+            assert (
+                df_m.select(
+                    mae(
+                        "y",
+                        "p",
+                        weight=bootstrap_weight("id", seed=0, weight="w", weight_kind="frequency"),
+                    )
+                ).item()
+                is None
+            )
 
 
 _PROP = settings(

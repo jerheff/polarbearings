@@ -49,6 +49,7 @@ The same ``.over(stratum)`` trick stratifies :func:`hash_fold` (rank within clas
 then bucket).
 """
 
+import math
 from collections.abc import Sequence
 from typing import Final
 
@@ -244,7 +245,7 @@ def hash_splits(
         A ``String`` Polars expression of split labels.
 
     Raises:
-        ValueError: If any fraction is negative or the fractions sum to ``> 1``.
+        ValueError: If any fraction is NaN or negative, or the fractions sum to ``> 1``.
 
     Examples:
         >>> import polars as pl
@@ -255,8 +256,8 @@ def hash_splits(
         ... )  # doctest: +SKIP
     """
     fractions = [f for _, f in splits]
-    if any(f < 0.0 for f in fractions):
-        msg = "split fractions must be non-negative."
+    if any(math.isnan(f) or f < 0.0 for f in fractions):
+        msg = "split fractions must be finite and non-negative."
         raise ValueError(msg)
     total = sum(fractions)
     if total > 1.0 + 1e-9:
@@ -274,4 +275,4 @@ def hash_splits(
         label = pl.when(in_split).then(pl.lit(name, dtype=pl.String)).otherwise(label)
         assigned = assigned | in_split
         cumulative += fraction
-    return label
+    return pl.when(col_expr(id_col).is_null()).then(None).otherwise(label)
